@@ -1,12 +1,15 @@
-import { Dumbbell, User, Moon, Sun } from 'lucide-react';
+// src/components/Navbar.tsx
+
+import { Dumbbell, User, Moon, Sun, LogOut } from 'lucide-react';
 
 interface NavbarProps {
   darkMode: boolean;
   toggleDarkMode: () => void;
   currentUser: { username: string; avatar_url?: string };
+  onLogout: () => void; // <--- NEW PROP
 }
 
-export default function Navbar({ darkMode, toggleDarkMode, currentUser }: NavbarProps) {
+export default function Navbar({ darkMode, toggleDarkMode, currentUser, onLogout }: NavbarProps) {
   return (
     <nav className={`fixed top-0 left-0 right-0 z-50 border-b backdrop-blur-lg ${
       darkMode
@@ -39,6 +42,19 @@ export default function Navbar({ darkMode, toggleDarkMode, currentUser }: Navbar
               }`}
             >
               {darkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            </button>
+            
+            {/* LOGOUT BUTTON --- NEW --- */}
+            <button
+              onClick={onLogout}
+              title="Logout"
+              className={`p-2 rounded-lg transition-all ${
+                darkMode
+                  ? 'bg-slate-800 hover:bg-red-700 text-red-400'
+                  : 'bg-slate-100 hover:bg-red-200 text-red-600'
+              }`}
+            >
+              <LogOut className="w-5 h-5" />
             </button>
 
             <div className="flex items-center gap-3">

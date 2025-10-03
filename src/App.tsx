@@ -1,5 +1,7 @@
+// src/App.tsx
+
 import { useState } from 'react';
-import { Activity, Flame, Clock, TrendingUp, Award } from 'lucide-react';
+import { Activity, Flame, Clock, TrendingUp, Award, Dumbbell } from 'lucide-react';
 import Navbar from './components/Navbar';
 import StatCard from './components/StatCard';
 import WorkoutCard from './components/WorkoutCard';
@@ -10,22 +12,148 @@ import AchievementsPanel from './components/AchievementsPanel';
 import WorkoutSession from './components/WorkoutSession';
 import SpotifyPlayer from './components/SpotifyPlayer';
 import Chatbot from './components/Chatbot';
+import LoginPage from './components/LoginPage';
+import SignupPage from './components/SignupPage'; 
+import type { User, UserStats, NutritionPlan, MealLog, WorkoutPlan, Achievement, Challenge } from './types';
 import {
-  currentUser,
-  workoutPlan,
-  userStats,
-  nutritionPlan,
-  todaysMeals,
+  currentUser as mockCurrentUser,
+  initialWorkoutPlan, 
+  ZERO_USER_STATS, // <--- ZERO STATE
+  ZERO_NUTRITION_PLAN, // <--- ZERO STATE
+  ZERO_MEAL_LOGS, // <--- ZERO STATE
+  ZERO_CHALLENGES, // <--- ZERO STATE
+  populatedTodaysMeals,
+  populatedChallenges,
+  populatedNutritionPlan,
+  populatedUserStats,
   friends,
-  challenges,
   achievements
 } from './data/mockData';
+
+// Define types for state management
+type UserState = (User & { isAuthenticated: boolean }) | null;
+type StatsState = UserStats | null;
+type NutritionPlanState = NutritionPlan | null;
+type MealsState = MealLog[] | null;
+type WorkoutPlanState = WorkoutPlan | null;
+type ChallengesState = Challenge[] | null; 
+type Screen = 'login' | 'signup' | 'dashboard'; 
+
+interface LoginData { 
+    id: string; 
+    username: string; 
+    full_name: string; 
+    avatar_url: string; 
+    goal: string;
+}
 
 function App() {
   const [darkMode, setDarkMode] = useState(true);
   const [showWorkoutSession, setShowWorkoutSession] = useState(false);
+  
+  const [currentScreen, setCurrentScreen] = useState<Screen>('login'); 
+  
+  // User Data states
+  const [user, setUser] = useState<UserState>(null); 
+  const [userStats, setUserStats] = useState<StatsState>(null);
+  const [nutritionPlan, setNutritionPlan] = useState<NutritionPlanState>(null);
+  const [todaysMeals, setTodaysMeals] = useState<MealsState>(null);
+  const [userWorkoutPlan, setUserWorkoutPlan] = useState<WorkoutPlanState>(null);
+  const [userChallenges, setUserChallenges] = useState<ChallengesState>(null); 
 
   const toggleDarkMode = () => setDarkMode(!darkMode);
+
+  // Function to clear states
+  const handleLogout = () => {
+    setUser(null);
+    setUserStats(null);
+    setNutritionPlan(null);
+    setTodaysMeals(null);
+    setUserWorkoutPlan(null);
+    setUserChallenges(null); 
+    
+    setCurrentScreen('login');
+  }
+
+  // Function to load the user's unique data upon login
+  const handleLoginSuccess = (loginData: LoginData) => {
+    
+    // 1. Set Core User Details
+    setUser({ 
+        ...mockCurrentUser, 
+        ...loginData,       
+        isAuthenticated: true 
+    });
+    
+    // 2. Load Profile Data from Local Storage (for registered users) or use mock
+    const statsJson = localStorage.getItem(`${loginData.id}_stats`);
+    const planJson = localStorage.getItem(`${loginData.id}_plan`);
+    const workoutJson = localStorage.getItem(`${loginData.id}_workout`);
+    const challengesJson = localStorage.getItem(`${loginData.id}_challenges`); 
+    const mealsJson = localStorage.getItem(`${loginData.id}_meals`); 
+
+    if (statsJson && planJson && workoutJson && challengesJson && mealsJson) { 
+        // Path 1: Load data saved during signup (which is a zero state)
+        setUserStats(JSON.parse(statsJson));
+        setNutritionPlan(JSON.parse(planJson));
+        setUserWorkoutPlan(JSON.parse(workoutJson));
+        setUserChallenges(JSON.parse(challengesJson)); 
+        setTodaysMeals(JSON.parse(mealsJson)); 
+    } else if (loginData.username === 'fitwarrior' && loginData.id === '1') {
+        // Path 2: Fallback for the original populated mock user 'alex@fitgen.com'
+        // This is kept populated to allow you to test a 'progressed' user if needed.
+        setUserStats(populatedUserStats);
+        setNutritionPlan(populatedNutritionPlan);
+        setTodaysMeals(populatedTodaysMeals);
+        setUserWorkoutPlan(initialWorkoutPlan);
+        setUserChallenges(populatedChallenges); 
+    } else {
+        // Path 3: Any unknown or non-local storage user defaults to absolute ZERO.
+        setUserStats(ZERO_USER_STATS); 
+        setNutritionPlan(ZERO_NUTRITION_PLAN); 
+        setTodaysMeals(ZERO_MEAL_LOGS); 
+        setUserWorkoutPlan(initialWorkoutPlan); 
+        setUserChallenges(ZERO_CHALLENGES); 
+    }
+
+    setCurrentScreen('dashboard'); 
+  };
+
+  // --- SCREEN RENDERING LOGIC ---
+  if (currentScreen === 'signup') {
+    return (
+      <SignupPage 
+        darkMode={darkMode} 
+        onSwitchToLogin={() => setCurrentScreen('login')} 
+      />
+    );
+  }
+
+  if (currentScreen === 'login') {
+    return (
+      <LoginPage 
+        darkMode={darkMode} 
+        onLoginSuccess={handleLoginSuccess} 
+        onSwitchToSignup={() => setCurrentScreen('signup')} 
+      />
+    );
+  }
+  
+  // --- DASHBOARD RENDER CHECK (Only runs if currentScreen is 'dashboard') ---
+  if (!userStats || !nutritionPlan || !todaysMeals || !userWorkoutPlan || !user || !userChallenges) { 
+      return (
+        <div className={`min-h-screen flex items-center justify-center ${darkMode ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`}>
+          <Dumbbell className="w-12 h-12 animate-spin text-emerald-500" />
+          <p className='ml-4'>Loading user data...</p>
+        </div>
+      );
+  }
+
+  // Assign state variables to the names used throughout the render logic
+  const currentUser = user;
+  const workoutPlan = userWorkoutPlan;
+  const challenges = userChallenges; 
+
 
   return (
     <div className={`min-h-screen transition-colors duration-300 ${
@@ -33,7 +161,12 @@ function App() {
         ? 'bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950'
         : 'bg-gradient-to-br from-slate-50 via-white to-slate-50'
     }`}>
-      <Navbar darkMode={darkMode} toggleDarkMode={toggleDarkMode} currentUser={currentUser} />
+      <Navbar 
+        darkMode={darkMode} 
+        toggleDarkMode={toggleDarkMode} 
+        currentUser={currentUser} 
+        onLogout={handleLogout} 
+      />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-12">
         <div className="mb-8 animate-fade-in">
@@ -110,10 +243,10 @@ function App() {
             <div>
               <div className="mb-6">
                 <h3 className={`text-2xl font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                  Challenges & Community
+                    Challenges & Community
                 </h3>
                 <p className={`text-sm ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Compete and connect with others
+                    Compete and connect with others
                 </p>
               </div>
               <ChallengesPanel challenges={challenges} darkMode={darkMode} />
@@ -189,7 +322,7 @@ function App() {
                   </div>
                   <div className="text-center">
                     <div className={`text-2xl font-bold mb-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                      {achievements.filter((a) => a.earned).length}
+                      {achievements.filter((a: Achievement) => a.earned).length}
                     </div>
                     <div className={`text-xs ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                       Badges Earned
@@ -223,7 +356,7 @@ function App() {
             : 'bg-white/90 border-slate-200 text-slate-700'
         }`}>
           <p className="text-xs font-medium">
-            🎯 Daily Goal: {Math.round((todaysMeals.reduce((acc, meal) => acc + meal.total_calories, 0) / nutritionPlan.daily_calories) * 100)}% complete
+            🎯 Daily Goal: {nutritionPlan && todaysMeals ? Math.round((todaysMeals.reduce((acc, meal) => acc + meal.total_calories, 0) / nutritionPlan.daily_calories) * 100) : 0}% complete
           </p>
         </div>
       </div>

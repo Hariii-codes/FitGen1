@@ -1,5 +1,8 @@
+// src/components/Chatbot.tsx
+
 import { useState, useRef, useEffect } from 'react';
-import { MessageCircle, X, Send, Bot, User } from 'lucide-react';
+import { MessageCircle, X, Send, Bot, User, Loader2 } from 'lucide-react'; 
+// REMOVED: import { GoogleGenAI } from '@google/genai';
 
 interface Message {
   id: string;
@@ -12,17 +15,23 @@ interface ChatbotProps {
   darkMode: boolean;
 }
 
+// 🎯 The secure local URL of the proxy server (This is correct)
+const GEMINI_ENDPOINT = "http://localhost:3000/api/chat"; 
+
+// REMOVED: const ai = new GoogleGenAI(GEMINI_API_KEY_EXPOSED);
+
 export default function Chatbot({ darkMode }: ChatbotProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
-      text: "Hey there! I'm your FitGen AI assistant. I can help you with workout tips, nutrition advice, motivation, and even curate the perfect playlist for your training session. What would you like to know?",
+      text: "Hey there! I'm your FitGen AI assistant. Gemini AI is connected via local proxy. Ask me anything about fitness!",
       sender: 'bot',
       timestamp: new Date()
     }
   ]);
   const [input, setInput] = useState('');
+  const [isLoading, setIsLoading] = useState(false); 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -31,56 +40,76 @@ export default function Chatbot({ darkMode }: ChatbotProps) {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages]);
+  }, [messages, isLoading]); 
 
-  const getBotResponse = (userMessage: string): string => {
-    const lower = userMessage.toLowerCase();
+  // --- ASYNCHRONOUS API CALL (Calls the local server) ---
+  const getGeminiResponse = async (userMessage: string): Promise<string> => {
+    
+    const prompt = `You are a helpful and motivating AI personal trainer named FitGen. Answer the user's question with enthusiasm and brief, specific fitness advice. Keep your response under 50 words. Question: ${userMessage}`;
+    
+    try {
+        const response = await fetch(GEMINI_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt: prompt }),
+        });
 
-    if (lower.includes('workout') || lower.includes('exercise')) {
-      return "Great question! For muscle building, I recommend focusing on compound movements like squats, deadlifts, and bench press. Aim for 3-4 sets of 8-12 reps with progressive overload. Would you like me to generate a personalized workout plan?";
+        const data = await response.json();
+
+        if (!response.ok) {
+            // Check for server-side error message
+            const errorMsg = data.error || `Server responded with status ${response.status}`;
+            throw new Error(errorMsg);
+        }
+
+        // Assuming the proxy server returns the response text in the 'text' field
+        return data.text; 
+
+    } catch (error) {
+        console.error("AI Fetch Error:", error);
+        return `I'm sorry, I couldn't reach the local proxy: ${error instanceof Error ? error.message : 'Unknown error'}. Ensure your proxy server is running on port 3000.`;
     }
-
-    if (lower.includes('diet') || lower.includes('nutrition') || lower.includes('meal')) {
-      return "Nutrition is key! For muscle gain, aim for 1.6-2.2g of protein per kg of body weight. Your current plan looks solid with 2800 calories and 180g protein. Focus on whole foods, stay hydrated, and time your carbs around workouts. Need meal suggestions?";
-    }
-
-    if (lower.includes('music') || lower.includes('playlist') || lower.includes('spotify')) {
-      return "Let's get you pumped! I can create high-energy playlists based on your workout intensity. For strength training, I'd suggest heavy beats (120-140 BPM). For cardio, faster tempo works great (140-180 BPM). Want me to queue up a playlist?";
-    }
-
-    if (lower.includes('motivation') || lower.includes('tired') || lower.includes('lazy')) {
-      return "You've got this! Remember why you started. You've already completed 47 workouts and burned 8,750 calories. That's incredible progress! Every rep brings you closer to your goal. The only bad workout is the one that didn't happen. Let's crush it today!";
-    }
-
-    if (lower.includes('form') || lower.includes('technique')) {
-      return "Form is crucial for both results and injury prevention! I can analyze your form in real-time during workouts using your webcam. For now, remember: control the weight, focus on the muscle you're working, and never sacrifice form for heavier weights. Which exercise needs help?";
-    }
-
-    return "I'm here to help with workouts, nutrition, motivation, and music! Feel free to ask me anything about your fitness journey. What's on your mind?";
   };
+  // ----------------------------------------------------------------
 
-  const handleSend = () => {
-    if (!input.trim()) return;
+  const handleSend = async () => {
+    if (!input.trim() || isLoading) return;
 
+    const userMessageText = input.trim();
     const userMessage: Message = {
       id: Date.now().toString(),
-      text: input,
+      text: userMessageText,
       sender: 'user',
       timestamp: new Date()
     };
 
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
+    setIsLoading(true);
 
-    setTimeout(() => {
+    try {
+      const botResponseText = await getGeminiResponse(userMessageText);
+
       const botMessage: Message = {
         id: (Date.now() + 1).toString(),
-        text: getBotResponse(input),
+        text: botResponseText,
         sender: 'bot',
         timestamp: new Date()
       };
+      
       setMessages((prev) => [...prev, botMessage]);
-    }, 1000);
+
+    } catch (error) {
+        const errorMessage: Message = {
+            id: (Date.now() + 1).toString(),
+            text: (error instanceof Error) ? error.message : "An unknown error occurred.",
+            sender: 'bot',
+            timestamp: new Date()
+          };
+          setMessages((prev) => [...prev, errorMessage]);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -112,7 +141,7 @@ export default function Chatbot({ darkMode }: ChatbotProps) {
             </div>
             <div>
               <h3 className="font-bold text-white">FitGen AI Assistant</h3>
-              <p className="text-xs text-white/80">Always here to help</p>
+              <p className="text-xs text-white/80">{isLoading ? 'Typing...' : 'Powered by Gemini AI (Local)'}</p>
             </div>
           </div>
 
@@ -130,7 +159,7 @@ export default function Chatbot({ darkMode }: ChatbotProps) {
                     : 'bg-slate-200'
                 }`}>
                   {message.sender === 'bot' ? (
-                    <Bot className="w-5 h-5 text-white" />
+                    <Bot className="w-5 h-5" />
                   ) : (
                     <User className="w-5 h-5" />
                   )}
@@ -151,6 +180,19 @@ export default function Chatbot({ darkMode }: ChatbotProps) {
                 </div>
               </div>
             ))}
+            
+            {isLoading && (
+              <div key="loading" className="flex gap-3">
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 bg-gradient-to-r from-emerald-500 to-blue-500`}>
+                  <Loader2 className="w-5 h-5 text-white animate-spin" />
+                </div>
+                <div className="flex-1">
+                  <div className={`inline-block p-3 rounded-lg max-w-[80%] ${darkMode ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-900'}`}>
+                    <p className="text-sm italic text-slate-400">FitGen AI is thinking...</p>
+                  </div>
+                </div>
+              </div>
+            )}
             <div ref={messagesEndRef} />
           </div>
 
@@ -162,6 +204,7 @@ export default function Chatbot({ darkMode }: ChatbotProps) {
                 onChange={(e) => setInput(e.target.value)}
                 onKeyPress={(e) => e.key === 'Enter' && handleSend()}
                 placeholder="Ask me anything..."
+                disabled={isLoading}
                 className={`flex-1 px-4 py-2 rounded-lg transition-all ${
                   darkMode
                     ? 'bg-slate-800 border border-slate-700 text-white placeholder-slate-500 focus:border-emerald-500'
@@ -170,7 +213,7 @@ export default function Chatbot({ darkMode }: ChatbotProps) {
               />
               <button
                 onClick={handleSend}
-                disabled={!input.trim()}
+                disabled={!input.trim() || isLoading}
                 className="p-2 rounded-lg bg-gradient-to-r from-emerald-500 to-blue-500 text-white disabled:opacity-50 disabled:cursor-not-allowed hover:scale-105 transition-all"
               >
                 <Send className="w-5 h-5" />
